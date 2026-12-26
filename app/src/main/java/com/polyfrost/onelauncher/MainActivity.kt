@@ -6,6 +6,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +85,7 @@ import com.polyfrost.onelauncher.ui.screens.WardrobeScreen
 import com.polyfrost.onelauncher.ui.theme.LocalOneColors
 import com.polyfrost.onelauncher.ui.theme.LocalOneMonoFont
 import com.polyfrost.onelauncher.ui.theme.OneClientTheme
+import com.polyfrost.onelauncher.ui.theme.OneMotion
 import com.polyfrost.onelauncher.ui.theme.OneThemes
 import com.polyfrost.onelauncher.ui.theme.oneShape
 
@@ -233,6 +238,26 @@ private fun OneLauncherRoot(vm: LauncherViewModel) {
             NavHost(
                 navController = navController,
                 startDestination = startDest,
+                enterTransition = {
+                    if (state.settings.animationsEnabled) {
+                        slideInHorizontally(OneMotion.homeSpring()) { it / 6 } + fadeIn(OneMotion.homeSpring())
+                    } else fadeIn()
+                },
+                exitTransition = {
+                    if (state.settings.animationsEnabled) {
+                        slideOutHorizontally(OneMotion.homeSpring()) { -it / 8 } + fadeOut(OneMotion.homeSpring())
+                    } else fadeOut()
+                },
+                popEnterTransition = {
+                    if (state.settings.animationsEnabled) {
+                        slideInHorizontally(OneMotion.homeSpring()) { -it / 6 } + fadeIn(OneMotion.homeSpring())
+                    } else fadeIn()
+                },
+                popExitTransition = {
+                    if (state.settings.animationsEnabled) {
+                        slideOutHorizontally(OneMotion.homeSpring()) { it / 6 } + fadeOut(OneMotion.homeSpring())
+                    } else fadeOut()
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)

@@ -1,10 +1,18 @@
 package com.polyfrost.onelauncher.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,10 +35,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,8 +52,10 @@ import androidx.compose.ui.unit.sp
 import com.polyfrost.onelauncher.R
 import com.polyfrost.onelauncher.data.ModLoader
 import com.polyfrost.onelauncher.data.ToastMessage
+import com.polyfrost.onelauncher.ui.theme.LocalOneAnimations
 import com.polyfrost.onelauncher.ui.theme.LocalOneColors
 import com.polyfrost.onelauncher.ui.theme.LocalOneMonoFont
+import com.polyfrost.onelauncher.ui.theme.OneMotion
 import com.polyfrost.onelauncher.ui.theme.oneShape
 
 @Composable
@@ -53,15 +66,31 @@ fun OneCard(
     content: @Composable () -> Unit
 ) {
     val c = LocalOneColors.current
+    val anim = LocalOneAnimations.current
     val shape = oneShape(12.dp)
     val bg = if (elevated) c.pageElevated else c.card
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && anim && onClick != null) 0.97f else 1f,
+        animationSpec = OneMotion.homeSpring(),
+        label = "card_scale"
+    )
     Surface(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                } else Modifier
+            ),
         shape = shape,
         color = bg,
-        border = BorderStroke(1.dp, c.border)
+        border = BorderStroke(1.dp, if (pressed) c.borderPressed else c.border)
     ) {
         content()
     }
@@ -77,12 +106,26 @@ fun OnePrimaryButton(
     danger: Boolean = false
 ) {
     val c = LocalOneColors.current
+    val anim = LocalOneAnimations.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && anim) 0.95f else 1f,
+        animationSpec = OneMotion.homeSpring(),
+        label = "btn_scale"
+    )
     val bg = if (danger) c.danger else c.brand
     val fg = if (danger) Color.White else c.onBrandStrong
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(44.dp),
+        interactionSource = interaction,
+        modifier = modifier
+            .height(44.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = oneShape(10.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(
@@ -109,12 +152,26 @@ fun OneSecondaryButton(
     enabled: Boolean = true
 ) {
     val c = LocalOneColors.current
+    val anim = LocalOneAnimations.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && anim) 0.96f else 1f,
+        animationSpec = OneMotion.homeSpring(),
+        label = "sec_btn_scale"
+    )
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(42.dp),
+        interactionSource = interaction,
+        modifier = modifier
+            .height(42.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = oneShape(10.dp),
-        border = BorderStroke(1.dp, c.border),
+        border = BorderStroke(1.dp, if (pressed) c.borderPressed else c.border),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = c.component,
@@ -254,7 +311,7 @@ fun OneLogLine(line: String) {
         line.contains("/WARN") -> c.codeWarn
         line.contains("/DEBUG") -> c.codeDebug
         line.contains("[CHAT]") -> c.codeChat
-        line.contains("/INFO") || line.contains("[OneLauncher]") -> c.codeInfo
+        line.contains("/INFO") || line.contains("[OneLauncher]") || line.contains("[OneClient]") || line.contains("[Installer]") -> c.codeInfo
         else -> c.codeMuted
     }
     Text(
@@ -269,27 +326,34 @@ fun OneLogLine(line: String) {
 @Composable
 fun OneToastOverlay(toasts: List<ToastMessage>, modifier: Modifier = Modifier) {
     val c = LocalOneColors.current
-    Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    AnimatedVisibility(
+        visible = toasts.isNotEmpty(),
+        enter = slideInVertically(OneMotion.homeSpring()) { it / 2 } + fadeIn(OneMotion.homeSpring()),
+        exit = slideOutVertically(OneMotion.homeSpring()) { it / 2 } + fadeOut(OneMotion.homeSpring()),
+        modifier = modifier
     ) {
-        toasts.forEach { toast ->
-            val shape = oneShape(10.dp)
-            Row(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(if (toast.isError) c.danger else c.pageElevated)
-                    .border(1.dp, if (toast.isError) c.danger else c.borderHover, shape)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = toast.title,
-                    color = if (toast.isError) Color.White else c.fgPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            toasts.forEach { toast ->
+                val shape = oneShape(10.dp)
+                Row(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (toast.isError) c.danger else c.pageElevated)
+                        .border(1.dp, if (toast.isError) c.danger else c.borderHover, shape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = toast.title,
+                        color = if (toast.isError) Color.White else c.fgPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }

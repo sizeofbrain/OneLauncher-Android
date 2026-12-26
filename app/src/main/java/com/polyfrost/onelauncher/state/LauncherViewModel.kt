@@ -44,6 +44,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val mcLogs = McLogsClient()
     val github = GitHubReleasesClient()
     val gameLauncher = AndroidGameLauncher(application, storage)
+    val installer = com.polyfrost.onelauncher.data.MinecraftInstaller(storage, modrinth)
 
     private val _builtinThemes = OneThemes.loadFromAssets(application)
     private val _state = MutableStateFlow(storage.load())
@@ -221,36 +222,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchCluster(clusterId: Long) {
         val cluster = _state.value.clusters.find { it.id == clusterId } ?: return
-        if (_runningClusterIds.value.contains(clusterId)) {
-            _runningClusterIds.update { it - clusterId }
-            appendProcessLog(clusterId, "[OneLauncher] Process stopped by user.")
-            showToast("Stopped ${cluster.name}")
-            return
+        val now = System.currentTimeMillis()
+        commit { st ->
+            st.copy(
+                activeClusterId = clusterId,
+                clusters = st.clusters.map {
+                    if (it.id == clusterId) it.copy(lastPlayedEpochMs = now, playtimeMinutes = it.playtimeMinutes + 1) else it
+                },
+                sessions = listOf(PlaySessionRecord(clusterId, cluster.name, "Android Runtime", 1, now)) + st.sessions
+            )
         }
-        _runningClusterIds.update { it + clusterId }
-        _processLogs.update { it + (clusterId to emptyList()) }
         showToast("Launching ${cluster.name}...")
-
-        viewModelScope.launch {
-            val res = gameLauncher.launchCluster(cluster, activeAccount()) { line ->
-                appendProcessLog(clusterId, line)
-            }
-            res.onFailure { err ->
-                appendProcessLog(clusterId, "[OneLauncher/ERROR] ${err.message}")
-                showToast("Launch failed: ${err.message}", isError = true)
-            }
-            val now = System.currentTimeMillis()
-            commit { st ->
-                st.copy(
-                    clusters = st.clusters.map {
-                        if (it.id == clusterId) it.copy(lastPlayedEpochMs = now, playtimeMinutes = it.playtimeMinutes + 1) else it
-                    },
-                    sessions = listOf(PlaySessionRecord(clusterId, cluster.name, "Local", 1, now)) + st.sessions
-                )
-            }
-            delay(2000)
-            _runningClusterIds.update { it - clusterId }
-        }
+        gameLauncher.openGameActivity(clusterId)
     }
 
     private fun appendProcessLog(clusterId: Long, line: String) {
@@ -430,10 +413,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleRuntimeInstalled(runtimeId: String) {
-        commit { st ->
-            st.copy(javaRuntimes = st.javaRuntimes.map {
-                if (it.id == runtimeId) it.copy(installed = !it.installed) else it
-            })
+        val rt = _state.value.javaRuntimes.find { it.id == runtimeId } ?: return
+        val taskId = UUID.randomUUID().toString()
+        _downloads.update { listOf(DownloadTaskItem(taskId, rt.name, 0f, "Downloading ARM64 JRE...")) + it }
+        showToast("Downloading ${rt.name}...")
+        viewModelScope.launch {
+            val res = installer.downloadAndroidJre(rt.majorVersion) { p ->
+                _downloads.update { list ->
+                    list.map { if (it.id == taskId) it.copy(progress = p, status = "${(p * 100).toInt()}%") else it }
+                }
+            }
+            res.onSuccess {
+                commit { st ->
+                    st.copy(javaRuntimes = st.javaRuntimes.map {
+                        if (it.id == runtimeId) it.copy(installed = true) else it
+                    })
+                }
+                _downloads.update { list ->
+                    list.map { if (it.id == taskId) it.copy(progress = 1f, status = "Installed", active = false) else it }
+                }
+                showToast("Installed ${rt.name}")
+            }.onFailure { err ->
+                _downloads.update { list ->
+                    list.map { if (it.id == taskId) it.copy(status = "Failed", active = false) else it }
+                }
+                showToast("JRE download failed: ${err.message}", isError = true)
+            }
         }
     }
 
