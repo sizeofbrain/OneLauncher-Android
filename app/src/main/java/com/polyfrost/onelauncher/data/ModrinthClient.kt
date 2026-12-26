@@ -36,12 +36,12 @@ class ModrinthClient {
     ): Result<List<ModrinthHit>> = withContext(Dispatchers.IO) {
         runCatching {
             val facets = mutableListOf<String>()
-            facets.add("["project_type:${packageType.modrinthType}"]")
+            facets.add("[\"project_type:${packageType.modrinthType}\"]")
             if (!mcVersion.isNullOrBlank()) {
-                facets.add("["versions:$mcVersion"]")
+                facets.add("[\"versions:$mcVersion\"]")
             }
             if (packageType == PackageType.MOD && loader != null && loader != ModLoader.VANILLA) {
-                facets.add("["categories:${loader.slug}"]")
+                facets.add("[\"categories:${loader.slug}\"]")
             }
             val urlBuilder = "https://api.modrinth.com/v2/search".toHttpUrl().newBuilder()
                 .addQueryParameter("query", query)
@@ -88,10 +88,10 @@ class ModrinthClient {
         runCatching {
             val urlBuilder = "https://api.modrinth.com/v2/project/$projectId/version".toHttpUrl().newBuilder()
             if (!mcVersion.isNullOrBlank()) {
-                urlBuilder.addQueryParameter("game_versions", "["$mcVersion"]")
+                urlBuilder.addQueryParameter("game_versions", "[\"$mcVersion\"]")
             }
             if (loader != null && loader != ModLoader.VANILLA) {
-                urlBuilder.addQueryParameter("loaders", "["${loader.slug}"]")
+                urlBuilder.addQueryParameter("loaders", "[\"${loader.slug}\"]")
             }
             val req = Request.Builder()
                 .url(urlBuilder.build())

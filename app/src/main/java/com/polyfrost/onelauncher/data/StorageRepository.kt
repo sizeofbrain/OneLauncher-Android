@@ -79,8 +79,7 @@ class StorageRepository(private val context: Context) {
                 "[12:00:04] [Render thread/WARN]: Vulkan validation layer not attached; using release fast path",
                 "[12:00:05] [Render thread/INFO]: [CHAT] Welcome to OneClient Android!",
                 "[12:00:06] [Render thread/INFO]: Created: 2048x1024x4 minecraft:textures/atlas/blocks.png-atlas"
-            ).joinToString("
-")
+            ).joinToString("\n")
             logFile.writeText(sample)
             return sample
         }
